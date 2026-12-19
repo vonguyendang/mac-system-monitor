@@ -31,14 +31,14 @@ check_battery() {
         if (( recovered == 0 )) || clear_alert_state "battery_critical" || clear_alert_state "battery_low"; then
             send_telegram "🔌 <b>ĐÃ CẮM SẠC</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức pin:</b> ${pct}%
-• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_BATTERY:-}" || true
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_BATTERY:-}" || true
         fi
         return 0
     fi
 
-    # Extract remaining time estimate if available (e.g. 1:23 remaining)
+    # Extract remaining time estimate if available (e.g. 5:16 remaining -> 5 giờ 16 phút)
     local time_left
-    time_left="$(echo "${pmset_out}" | grep -Eo '[0-9]+:[0-9]+ remaining' | head -n1 || true)"
+    time_left="$(echo "${pmset_out}" | grep -Eo '[0-9]+:[0-9]+ remaining' | head -n1 | sed -E 's/([0-9]+):([0-9]+) remaining/\1 giờ \2 phút/' || true)"
     [[ -z "${time_left}" ]] && time_left="Đang tính toán..."
 
     local levels="${BATTERY_LEVELS:-${BATTERY_LOW_THRESHOLD},${BATTERY_CRITICAL_THRESHOLD}}"
@@ -53,15 +53,17 @@ check_battery() {
 
     if [[ -n "${matched_lvl}" ]] && can_send_alert "battery_${matched_lvl}"; then
         local icon="🔋"
-        local title="CẢNH BÁO PIN YẾU"
+        local title="THÔNG BÁO MỨC PIN"
         if (( matched_lvl <= 10 )); then
             icon="🚨"
             title="PIN KHẨN CẤP"
+        elif (( matched_lvl <= 20 )); then
+            title="CẢNH BÁO PIN YẾU"
         fi
         if send_telegram "${icon} <b>${title}</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức pin:</b> ${pct}% (mốc ≤${matched_lvl}%)
 • <b>Dự báo còn lại:</b> <code>${time_left}</code>
-• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_BATTERY:-}"; then
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_BATTERY:-}"; then
             mark_alert_sent "battery_${matched_lvl}"
         fi
     fi
@@ -95,7 +97,7 @@ check_ram() {
         if can_send_alert "ram_${matched_lvl}"; then
             if send_telegram "🧠 <b>CẢNH BÁO RAM CAO</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${ram_pct}% (mốc ≥${matched_lvl}%)
-• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}"; then
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                 mark_alert_sent "ram_${matched_lvl}"
             fi
         fi
@@ -107,7 +109,7 @@ check_ram() {
         if (( recovered == 0 )); then
             send_telegram "✅ <b>RAM ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${ram_pct}%
-• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}" || true
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
         fi
     fi
 }
@@ -132,7 +134,7 @@ check_cpu() {
         if can_send_alert "cpu_${matched_lvl}"; then
             if send_telegram "🔥 <b>CẢNH BÁO CPU CAO</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${cpu_used}% (mốc ≥${matched_lvl}%)
-• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}"; then
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                 mark_alert_sent "cpu_${matched_lvl}"
             fi
         fi
@@ -144,7 +146,7 @@ check_cpu() {
         if (( recovered == 0 )); then
             send_telegram "✅ <b>CPU ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${cpu_used}%
-• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}" || true
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
         fi
     fi
 }
@@ -166,14 +168,14 @@ check_process() {
             if can_send_alert "${safe_key}"; then
                 if send_telegram "⚠️ <b>TIẾN TRÌNH NGỪNG CHẠY</b> • <code>${HOSTNAME_STR}</code>
 • <b>Tiến trình:</b> <code>${proc_pattern}</code>
-• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}"; then
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                     mark_alert_sent "${safe_key}"
                 fi
             fi
         elif clear_alert_state "${safe_key}"; then
             send_telegram "✅ <b>TIẾN TRÌNH ĐÃ CHẠY LẠI</b> • <code>${HOSTNAME_STR}</code>
 • <b>Tiến trình:</b> <code>${proc_pattern}</code>
-• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}" || true
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
         fi
     done
 }
