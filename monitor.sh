@@ -35,15 +35,35 @@ system_summary() {
     cpu="$(get_cpu_pct)"
     ram="$(get_ram_pct)"
     ssd="$(get_ssd_pct)"
+    local ssd_num="${ssd%%\%*}"
     therm="$(sysctl -n machdep.xcpm.cpu_thermal_level 2>/dev/null || true)"
-    echo "• <b>CPU:</b> ${cpu}%"
-    echo "• <b>RAM:</b> ${ram}%"
-    echo "• <b>SSD:</b> ${ssd}"
+
+    if (( cpu >= 80 )); then
+        echo "• 🔥 <b>CPU: ${cpu}% (CAO)</b>"
+    else
+        echo "• <b>CPU:</b> ${cpu}%"
+    fi
+
+    if (( ram >= 80 )); then
+        echo "• 🧠 <b>RAM: ${ram}% (CAO)</b>"
+    else
+        echo "• <b>RAM:</b> ${ram}%"
+    fi
+
+    if [[ -n "${ssd_num}" ]] && (( ssd_num >= 95 )); then
+        echo "• 💾 <b>SSD: ${ssd} (ĐẦY)</b>"
+    else
+        echo "• <b>SSD:</b> ${ssd}"
+    fi
+
     if [[ -n "${therm}" ]]; then
-        local therm_label="Bình thường"
-        (( therm >= 80 )) && therm_label="Nóng"
-        (( therm >= 50 && therm < 80 )) && therm_label="Ấm"
-        echo "• <b>Nhiệt:</b> ${therm_label} (${therm}/100)"
+        if (( therm >= 80 )); then
+            echo "• 🌡️ <b>Nhiệt: Nóng (${therm}/100)</b>"
+        elif (( therm >= 50 )); then
+            echo "• <b>Nhiệt:</b> Ấm (${therm}/100)"
+        else
+            echo "• <b>Nhiệt:</b> Bình thường (${therm}/100)"
+        fi
     fi
 }
 
@@ -218,6 +238,7 @@ check_process() {
             if can_send_alert "${safe_key}"; then
                 if send_telegram "⚠️ <b>TIẾN TRÌNH NGỪNG CHẠY</b> • <code>${HOSTNAME_STR}</code>
 • <b>Tiến trình:</b> <code>${proc_pattern}</code>
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                     mark_alert_sent "${safe_key}"
                 fi
@@ -225,6 +246,7 @@ check_process() {
         elif clear_alert_state "${safe_key}"; then
             send_telegram "✅ <b>TIẾN TRÌNH ĐÃ CHẠY LẠI</b> • <code>${HOSTNAME_STR}</code>
 • <b>Tiến trình:</b> <code>${proc_pattern}</code>
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
         fi
     done
@@ -240,6 +262,7 @@ check_ssd() {
         if can_send_alert "ssd_critical" "${ALERT_COOLDOWN}"; then
             if send_telegram "💾 <b>CẢNH BÁO SSD ĐẦY</b> • <code>${HOSTNAME_STR}</code>
 • <b>Đã dùng:</b> ${ssd_pct}% (còn ${ssd_avail} trống)
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                 mark_alert_sent "ssd_critical"
             fi
@@ -247,6 +270,7 @@ check_ssd() {
     elif clear_alert_state "ssd_critical"; then
         send_telegram "✅ <b>SSD ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
 • <b>Đã dùng:</b> ${ssd_pct}% (còn ${ssd_avail} trống)
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
     fi
 }
