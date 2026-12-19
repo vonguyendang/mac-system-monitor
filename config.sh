@@ -50,7 +50,7 @@ _send_telegram_one() {
         -d "parse_mode=HTML"
     )
 
-    if [[ -n "${topic_id}" ]]; then
+    if [[ -n "${topic_id}" && "${topic_id}" != "1" ]]; then
         args+=(-d "message_thread_id=${topic_id}")
     fi
 

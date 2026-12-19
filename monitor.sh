@@ -29,7 +29,9 @@ check_battery() {
             clear_alert_state "battery_${lvl}" && recovered=0
         done
         if (( recovered == 0 )) || clear_alert_state "battery_critical" || clear_alert_state "battery_low"; then
-            send_telegram "🔌 <b>[${HOSTNAME_STR}] Đã cắm sạc</b> (Pin: ${pct}%)" "${TOPIC_ID_BATTERY:-}" || true
+            send_telegram "🔌 <b>ĐÃ CẮM SẠC</b> • <code>${HOSTNAME_STR}</code>
+• <b>Mức pin:</b> ${pct}%
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_BATTERY:-}" || true
         fi
         return 0
     fi
@@ -51,9 +53,15 @@ check_battery() {
 
     if [[ -n "${matched_lvl}" ]] && can_send_alert "battery_${matched_lvl}"; then
         local icon="🔋"
-        (( matched_lvl <= 10 )) && icon="🚨"
-        if send_telegram "${icon} <b>[${HOSTNAME_STR}] Pin còn ${pct}%</b> (mốc ≤${matched_lvl}%)
-⏳ Dự báo còn lại: <code>${time_left}</code>" "${TOPIC_ID_BATTERY:-}"; then
+        local title="CẢNH BÁO PIN YẾU"
+        if (( matched_lvl <= 10 )); then
+            icon="🚨"
+            title="PIN KHẨN CẤP"
+        fi
+        if send_telegram "${icon} <b>${title}</b> • <code>${HOSTNAME_STR}</code>
+• <b>Mức pin:</b> ${pct}% (mốc ≤${matched_lvl}%)
+• <b>Dự báo còn lại:</b> <code>${time_left}</code>
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_BATTERY:-}"; then
             mark_alert_sent "battery_${matched_lvl}"
         fi
     fi
@@ -85,7 +93,9 @@ check_ram() {
 
     if [[ -n "${matched_lvl}" ]]; then
         if can_send_alert "ram_${matched_lvl}"; then
-            if send_telegram "🧠 <b>[${HOSTNAME_STR}] RAM cao: ${ram_pct}%</b> (mốc ≥${matched_lvl}%)" "${TOPIC_ID_SYSTEM:-}"; then
+            if send_telegram "🧠 <b>CẢNH BÁO RAM CAO</b> • <code>${HOSTNAME_STR}</code>
+• <b>Mức sử dụng:</b> ${ram_pct}% (mốc ≥${matched_lvl}%)
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}"; then
                 mark_alert_sent "ram_${matched_lvl}"
             fi
         fi
@@ -95,7 +105,9 @@ check_ram() {
             clear_alert_state "ram_${lvl}" && recovered=0
         done
         if (( recovered == 0 )); then
-            send_telegram "✅ <b>[${HOSTNAME_STR}] RAM đã ổn định: ${ram_pct}%</b>" "${TOPIC_ID_SYSTEM:-}" || true
+            send_telegram "✅ <b>RAM ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
+• <b>Mức sử dụng:</b> ${ram_pct}%
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}" || true
         fi
     fi
 }
@@ -118,7 +130,9 @@ check_cpu() {
 
     if [[ -n "${matched_lvl}" ]]; then
         if can_send_alert "cpu_${matched_lvl}"; then
-            if send_telegram "🔥 <b>[${HOSTNAME_STR}] CPU cao: ${cpu_used}%</b> (mốc ≥${matched_lvl}%)" "${TOPIC_ID_SYSTEM:-}"; then
+            if send_telegram "🔥 <b>CẢNH BÁO CPU CAO</b> • <code>${HOSTNAME_STR}</code>
+• <b>Mức sử dụng:</b> ${cpu_used}% (mốc ≥${matched_lvl}%)
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}"; then
                 mark_alert_sent "cpu_${matched_lvl}"
             fi
         fi
@@ -128,7 +142,9 @@ check_cpu() {
             clear_alert_state "cpu_${lvl}" && recovered=0
         done
         if (( recovered == 0 )); then
-            send_telegram "✅ <b>[${HOSTNAME_STR}] CPU đã ổn định: ${cpu_used}%</b>" "${TOPIC_ID_SYSTEM:-}" || true
+            send_telegram "✅ <b>CPU ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
+• <b>Mức sử dụng:</b> ${cpu_used}%
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}" || true
         fi
     fi
 }
@@ -148,12 +164,16 @@ check_process() {
 
         if ! pgrep -f "${proc_pattern}" >/dev/null 2>&1; then
             if can_send_alert "${safe_key}"; then
-                if send_telegram "⚠️ <b>[${HOSTNAME_STR}] Tiến trình ngừng chạy:</b> <code>${proc_pattern}</code>" "${TOPIC_ID_SYSTEM:-}"; then
+                if send_telegram "⚠️ <b>TIẾN TRÌNH NGỪNG CHẠY</b> • <code>${HOSTNAME_STR}</code>
+• <b>Tiến trình:</b> <code>${proc_pattern}</code>
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}"; then
                     mark_alert_sent "${safe_key}"
                 fi
             fi
         elif clear_alert_state "${safe_key}"; then
-            send_telegram "✅ <b>[${HOSTNAME_STR}] Tiến trình đã chạy lại:</b> <code>${proc_pattern}</code>" "${TOPIC_ID_SYSTEM:-}" || true
+            send_telegram "✅ <b>TIẾN TRÌNH ĐÃ CHẠY LẠI</b> • <code>${HOSTNAME_STR}</code>
+• <b>Tiến trình:</b> <code>${proc_pattern}</code>
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m')" "${TOPIC_ID_SYSTEM:-}" || true
         fi
     done
 }
