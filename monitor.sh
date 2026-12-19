@@ -27,7 +27,7 @@ get_cpu_pct() {
 }
 
 get_ssd_pct() {
-    df -h / | awk 'NR==2 {print $5}'
+    (df -h /System/Volumes/Data 2>/dev/null || df -h /) | awk 'NR==2 {print $5 " (" $4 " trống)"}'
 }
 
 system_summary() {
