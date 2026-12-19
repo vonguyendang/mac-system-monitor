@@ -11,7 +11,14 @@ RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 
-swiftc -O -o "${MACOS_DIR}/${APP_NAME}" "${SCRIPT_DIR}/MenuBarApp.swift" -framework Cocoa -framework ServiceManagement
+if swiftc -O -target arm64-apple-macos13.0 -o "${MACOS_DIR}/${APP_NAME}_arm64" "${SCRIPT_DIR}/MenuBarApp.swift" -framework Cocoa -framework ServiceManagement 2>/dev/null && \
+   swiftc -O -target x86_64-apple-macos13.0 -o "${MACOS_DIR}/${APP_NAME}_x86_64" "${SCRIPT_DIR}/MenuBarApp.swift" -framework Cocoa -framework ServiceManagement 2>/dev/null; then
+    lipo -create "${MACOS_DIR}/${APP_NAME}_arm64" "${MACOS_DIR}/${APP_NAME}_x86_64" -output "${MACOS_DIR}/${APP_NAME}"
+    rm -f "${MACOS_DIR}/${APP_NAME}_arm64" "${MACOS_DIR}/${APP_NAME}_x86_64"
+else
+    rm -f "${MACOS_DIR}/${APP_NAME}_arm64" "${MACOS_DIR}/${APP_NAME}_x86_64"
+    swiftc -O -o "${MACOS_DIR}/${APP_NAME}" "${SCRIPT_DIR}/MenuBarApp.swift" -framework Cocoa -framework ServiceManagement
+fi
 
 cp "${SCRIPT_DIR}/config.sh" "${SCRIPT_DIR}/monitor.sh" "${SCRIPT_DIR}/.env.example" "${RESOURCES_DIR}/"
 chmod +x "${RESOURCES_DIR}/config.sh" "${RESOURCES_DIR}/monitor.sh"

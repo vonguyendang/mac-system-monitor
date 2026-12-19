@@ -267,6 +267,32 @@ check_thermal() {
     fi
 }
 
+daily_heartbeat() {
+    local target_hour="${DAILY_REPORT_HOUR:-08}"
+    [[ -z "${target_hour}" ]] && return 0
+
+    local cur_hour today state_file
+    cur_hour="$(date +%H)"
+    today="$(date +%Y%m%d)"
+    state_file="${STATE_DIR}/daily_${today}.state"
+
+    if [[ "${cur_hour}" == "${target_hour}" && ! -f "${state_file}" ]]; then
+        local pmset_out pct power_state
+        pmset_out="$(pmset -g batt)"
+        pct="$(echo "${pmset_out}" | grep -Eo '[0-9]+%' | head -n1 || echo "?%")"
+        power_state="Đang dùng pin"
+        echo "${pmset_out}" | grep -q "AC Power" && power_state="Đang sạc"
+
+        if send_telegram "☀️ <b>BÁO CÁO HÀNG NGÀY</b> • <code>${HOSTNAME_STR}</code>
+• <b>Pin:</b> ${pct} (${power_state})
+$(system_summary)
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
+            rm -f "${STATE_DIR}"/daily_*.state
+            touch "${state_file}"
+        fi
+    fi
+}
+
 main() {
     check_battery
     check_ram
@@ -274,6 +300,7 @@ main() {
     check_ssd
     check_thermal
     check_process
+    daily_heartbeat
 }
 
 main "$@"
