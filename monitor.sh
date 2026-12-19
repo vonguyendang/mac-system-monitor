@@ -141,6 +141,7 @@ check_ram() {
         if can_send_alert "ram_${matched_lvl}" "${repeat_sec}"; then
             if send_telegram "🧠 <b>CẢNH BÁO RAM CAO</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${ram_pct}% (mốc ≥${matched_lvl}%)
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                 mark_alert_sent "ram_${matched_lvl}"
             fi
@@ -153,6 +154,7 @@ check_ram() {
         if (( recovered == 0 )); then
             send_telegram "✅ <b>RAM ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${ram_pct}%
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
         fi
     fi
@@ -180,6 +182,7 @@ check_cpu() {
         if can_send_alert "cpu_${matched_lvl}" "${repeat_sec}"; then
             if send_telegram "🔥 <b>CẢNH BÁO CPU CAO</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${cpu_used}% (mốc ≥${matched_lvl}%)
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                 mark_alert_sent "cpu_${matched_lvl}"
             fi
@@ -192,6 +195,7 @@ check_cpu() {
         if (( recovered == 0 )); then
             send_telegram "✅ <b>CPU ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${cpu_used}%
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
         fi
     fi
@@ -256,6 +260,7 @@ check_thermal() {
         if can_send_alert "thermal_high" "${ALERT_COOLDOWN}"; then
             if send_telegram "🌡️ <b>CẢNH BÁO NHIỆT ĐỘ CAO</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức nhiệt:</b> Nóng (${therm}/100)
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                 mark_alert_sent "thermal_high"
             fi
@@ -263,6 +268,7 @@ check_thermal() {
     elif clear_alert_state "thermal_high"; then
         send_telegram "✅ <b>NHIỆT ĐỘ ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức nhiệt:</b> ${therm}/100
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
     fi
 }

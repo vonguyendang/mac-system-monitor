@@ -40,10 +40,13 @@ _send_telegram_one() {
     local url="https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
 
     local args=(
+        -4
         --silent
         --show-error
         --fail
         --max-time 10
+        --retry 2
+        --retry-delay 2
         -X POST "${url}"
         -d "chat_id=${chat_id}"
         --data-urlencode "text=${message}"
