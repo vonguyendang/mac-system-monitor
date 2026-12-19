@@ -40,7 +40,10 @@ system_summary() {
     echo "• <b>RAM:</b> ${ram}%"
     echo "• <b>SSD:</b> ${ssd}"
     if [[ -n "${therm}" ]]; then
-        echo "• <b>Nhiệt:</b> Cấp ${therm}"
+        local therm_label="Bình thường"
+        (( therm >= 80 )) && therm_label="Nóng"
+        (( therm >= 50 && therm < 80 )) && therm_label="Ấm"
+        echo "• <b>Nhiệt:</b> ${therm_label} (${therm}/100)"
     fi
 }
 
@@ -252,14 +255,14 @@ check_thermal() {
     if (( therm >= 80 )); then
         if can_send_alert "thermal_high" "${ALERT_COOLDOWN}"; then
             if send_telegram "🌡️ <b>CẢNH BÁO NHIỆT ĐỘ CAO</b> • <code>${HOSTNAME_STR}</code>
-• <b>Mức nhiệt:</b> Cấp ${therm}
+• <b>Mức nhiệt:</b> Nóng (${therm}/100)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                 mark_alert_sent "thermal_high"
             fi
         fi
     elif clear_alert_state "thermal_high"; then
         send_telegram "✅ <b>NHIỆT ĐỘ ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
-• <b>Mức nhiệt:</b> Cấp ${therm}
+• <b>Mức nhiệt:</b> ${therm}/100
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
     fi
 }
