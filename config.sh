@@ -103,18 +103,23 @@ send_telegram() {
     _send_telegram_one "${TELEGRAM_CHAT_ID}" "${message}" "${fallback_topic_id}"
 }
 
-# Check if an alert key is outside cooldown window
-# Usage: can_send_alert "<key>"
+# Check if an alert key can be sent
+# Usage: can_send_alert "<key>" ["<repeat_sec>"]
+#   repeat_sec="0" -> notify once until cleared; >0 -> repeat every repeat_sec
 can_send_alert() {
     local key="$1"
+    local repeat_sec="${2:-${ALERT_COOLDOWN}}"
     local state_file="${STATE_DIR}/${key}.state"
     local now
     now="$(date +%s)"
 
     if [[ -f "${state_file}" ]]; then
+        if (( repeat_sec == 0 )); then
+            return 1
+        fi
         local last_sent
         last_sent="$(cat "${state_file}" 2>/dev/null || echo 0)"
-        if (( now - last_sent < ALERT_COOLDOWN )); then
+        if (( now - last_sent < repeat_sec )); then
             return 1
         fi
     fi

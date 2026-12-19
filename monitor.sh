@@ -87,16 +87,18 @@ check_battery() {
         fi
     done
 
-    if [[ -n "${matched_lvl}" ]] && can_send_alert "battery_${matched_lvl}"; then
+    if [[ -n "${matched_lvl}" ]]; then
+        local repeat_sec=0
         local icon="🔋"
         local title="THÔNG BÁO MỨC PIN"
         if (( matched_lvl <= 10 )); then
             icon="🚨"
             title="PIN KHẨN CẤP"
+            repeat_sec="${ALERT_COOLDOWN}"
         elif (( matched_lvl <= 20 )); then
             title="CẢNH BÁO PIN YẾU"
         fi
-        if send_telegram "${icon} <b>${title}</b> • <code>${HOSTNAME_STR}</code>
+        if can_send_alert "battery_${matched_lvl}" "${repeat_sec}" && send_telegram "${icon} <b>${title}</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức pin:</b> ${pct}% (mốc ≤${matched_lvl}%)
 • <b>Dự báo còn lại:</b> <code>${time_left}</code>
 $(system_summary)
@@ -131,7 +133,9 @@ check_ram() {
     done
 
     if [[ -n "${matched_lvl}" ]]; then
-        if can_send_alert "ram_${matched_lvl}"; then
+        local repeat_sec=0
+        (( matched_lvl >= 95 )) && repeat_sec="${ALERT_COOLDOWN}"
+        if can_send_alert "ram_${matched_lvl}" "${repeat_sec}"; then
             if send_telegram "🧠 <b>CẢNH BÁO RAM CAO</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${ram_pct}% (mốc ≥${matched_lvl}%)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
@@ -168,7 +172,9 @@ check_cpu() {
     done
 
     if [[ -n "${matched_lvl}" ]]; then
-        if can_send_alert "cpu_${matched_lvl}"; then
+        local repeat_sec=0
+        (( matched_lvl >= 95 )) && repeat_sec="${ALERT_COOLDOWN}"
+        if can_send_alert "cpu_${matched_lvl}" "${repeat_sec}"; then
             if send_telegram "🔥 <b>CẢNH BÁO CPU CAO</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức sử dụng:</b> ${cpu_used}% (mốc ≥${matched_lvl}%)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
@@ -217,10 +223,53 @@ check_process() {
     done
 }
 
+check_ssd() {
+    local ssd_pct ssd_avail
+    ssd_pct="$((df -h /System/Volumes/Data 2>/dev/null || df -h /) | awk 'NR==2 {gsub(/%/,"",$5); print $5}')"
+    ssd_avail="$((df -h /System/Volumes/Data 2>/dev/null || df -h /) | awk 'NR==2 {print $4}')"
+    [[ -z "${ssd_pct}" ]] && return 0
+
+    if (( ssd_pct >= 95 )); then
+        if can_send_alert "ssd_critical" "${ALERT_COOLDOWN}"; then
+            if send_telegram "💾 <b>CẢNH BÁO SSD ĐẦY</b> • <code>${HOSTNAME_STR}</code>
+• <b>Đã dùng:</b> ${ssd_pct}% (còn ${ssd_avail} trống)
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
+                mark_alert_sent "ssd_critical"
+            fi
+        fi
+    elif clear_alert_state "ssd_critical"; then
+        send_telegram "✅ <b>SSD ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
+• <b>Đã dùng:</b> ${ssd_pct}% (còn ${ssd_avail} trống)
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
+    fi
+}
+
+check_thermal() {
+    local therm
+    therm="$(sysctl -n machdep.xcpm.cpu_thermal_level 2>/dev/null || true)"
+    [[ -z "${therm}" ]] && return 0
+
+    if (( therm >= 80 )); then
+        if can_send_alert "thermal_high" "${ALERT_COOLDOWN}"; then
+            if send_telegram "🌡️ <b>CẢNH BÁO NHIỆT ĐỘ CAO</b> • <code>${HOSTNAME_STR}</code>
+• <b>Mức nhiệt:</b> Cấp ${therm}
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
+                mark_alert_sent "thermal_high"
+            fi
+        fi
+    elif clear_alert_state "thermal_high"; then
+        send_telegram "✅ <b>NHIỆT ĐỘ ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
+• <b>Mức nhiệt:</b> Cấp ${therm}
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
+    fi
+}
+
 main() {
     check_battery
     check_ram
     check_cpu
+    check_ssd
+    check_thermal
     check_process
 }
 
