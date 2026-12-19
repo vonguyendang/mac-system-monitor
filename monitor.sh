@@ -8,6 +8,42 @@ source "${SCRIPT_DIR}/config.sh"
 
 HOSTNAME_STR="$(scutil --get ComputerName 2>/dev/null || hostname)"
 
+get_ram_pct() {
+    local page_size total_mem vm_out pages_active pages_wired pages_compressed used_mem
+    page_size="$(pagesize)"
+    total_mem="$(sysctl -n hw.memsize)"
+    vm_out="$(vm_stat)"
+    pages_active="$(echo "${vm_out}" | awk '/Pages active/ {gsub(/\./,"",$3); print $3}')"
+    pages_wired="$(echo "${vm_out}" | awk '/Pages wired down/ {gsub(/\./,"",$4); print $4}')"
+    pages_compressed="$(echo "${vm_out}" | awk '/Pages occupied by compressor/ {gsub(/\./,"",$5); print $5}')"
+    used_mem=$(( (${pages_active:-0} + ${pages_wired:-0} + ${pages_compressed:-0}) * page_size ))
+    echo $(( used_mem * 100 / total_mem ))
+}
+
+get_cpu_pct() {
+    local ncpu
+    ncpu="$(sysctl -n hw.ncpu 2>/dev/null || echo 1)"
+    ps -A -o %cpu | awk -v n="${ncpu}" 'NR>1 {s+=$1} END {printf "%.0f", s/n}'
+}
+
+get_ssd_pct() {
+    df -h / | awk 'NR==2 {print $5}'
+}
+
+system_summary() {
+    local cpu ram ssd therm
+    cpu="$(get_cpu_pct)"
+    ram="$(get_ram_pct)"
+    ssd="$(get_ssd_pct)"
+    therm="$(sysctl -n machdep.xcpm.cpu_thermal_level 2>/dev/null || true)"
+    echo "• <b>CPU:</b> ${cpu}%"
+    echo "• <b>RAM:</b> ${ram}%"
+    echo "• <b>SSD:</b> ${ssd}"
+    if [[ -n "${therm}" ]]; then
+        echo "• <b>Nhiệt:</b> Cấp ${therm}"
+    fi
+}
+
 check_battery() {
     local pmset_out
     pmset_out="$(pmset -g batt)"
@@ -63,6 +99,7 @@ check_battery() {
         if send_telegram "${icon} <b>${title}</b> • <code>${HOSTNAME_STR}</code>
 • <b>Mức pin:</b> ${pct}% (mốc ≤${matched_lvl}%)
 • <b>Dự báo còn lại:</b> <code>${time_left}</code>
+$(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_BATTERY:-}"; then
             mark_alert_sent "battery_${matched_lvl}"
         fi
