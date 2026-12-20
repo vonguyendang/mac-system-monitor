@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var toggleItem: NSMenuItem!
     private var statusMenuItem: NSMenuItem!
     private var loginItem: NSMenuItem!
+    private var autoUpdateItem: NSMenuItem!
     private var intervalItems: [Int: NSMenuItem] = [:]
     private let intervals = [(60, "1 phút"), (180, "3 phút"), (300, "5 phút"), (600, "10 phút"), (900, "15 phút")]
 
@@ -78,6 +79,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateItem.target = self
         menu.addItem(updateItem)
 
+        autoUpdateItem = NSMenuItem(title: "Tự động cập nhật", action: #selector(toggleAutoUpdate), keyEquivalent: "")
+        autoUpdateItem.target = self
+        menu.addItem(autoUpdateItem)
+
         loginItem = NSMenuItem(title: "Khởi động cùng macOS", action: #selector(toggleLoginItem), keyEquivalent: "l")
         loginItem.target = self
         menu.addItem(loginItem)
@@ -90,6 +95,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItem.menu = menu
         refreshState()
+        if UserDefaults.standard.bool(forKey: "autoUpdate") {
+            checkForUpdatesInternal(silentIfLatest: true)
+        }
     }
 
     private func isRunning() -> Bool {
@@ -117,7 +125,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.alphaValue = active ? 1.0 : 0.4
             button.toolTip = active ? "Mac System Monitor: Đang chạy nền" : "Mac System Monitor: Đang tắt"
         }
-        statusMenuItem.title = active ? "Trạng thái: Đang chạy nền" : "Trạng thái: Đang tắt"
+        let ver = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "1.0.1"
+        statusMenuItem.title = (active ? "Trạng thái: Đang chạy nền" : "Trạng thái: Đang tắt") + " (v\(ver))"
         toggleItem.title = active ? "Tắt giám sát" : "Bật giám sát"
         if #available(macOS 13.0, *) {
             loginItem.state = (SMAppService.mainApp.status == .enabled) ? .on : .off
@@ -128,6 +137,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for (sec, item) in intervalItems {
             item.state = (sec == current) ? .on : .off
         }
+        autoUpdateItem.state = UserDefaults.standard.bool(forKey: "autoUpdate") ? .on : .off
+    }
+
+    @objc private func toggleAutoUpdate() {
+        let cur = UserDefaults.standard.bool(forKey: "autoUpdate")
+        UserDefaults.standard.set(!cur, forKey: "autoUpdate")
+        refreshState()
     }
 
     private func currentInterval() -> Int {
@@ -339,28 +355,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func checkForUpdates() {
-        guard let url = URL(string: "https://api.github.com/repos/vonguyendang/mac-system-monitor/releases/latest") else { return }
-        var req = URLRequest(url: url, timeoutInterval: 10)
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        checkForUpdatesInternal(silentIfLatest: false)
+    }
 
-        URLSession.shared.dataTask(with: req) { data, _, error in
+    private func checkForUpdatesInternal(silentIfLatest: Bool) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
+            task.arguments = [
+                "-4", "-fsSL", "--max-time", "10",
+                "-H", "Accept: application/vnd.github+json",
+                "-H", "User-Agent: MacSystemMonitor",
+                "https://api.github.com/repos/vonguyendang/mac-system-monitor/releases/latest"
+            ]
+            let pipe = Pipe()
+            task.standardOutput = pipe
+            task.standardError = Pipe()
+            try? task.run()
+            task.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+
             DispatchQueue.main.async {
                 NSApp.activate(ignoringOtherApps: true)
                 let currentVer = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "1.0.1"
-                guard error == nil, let data = data,
+                guard task.terminationStatus == 0,
                       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let tag = json["tag_name"] as? String else {
-                    let errAlert = NSAlert()
-                    errAlert.messageText = "Không thể kiểm tra cập nhật"
-                    errAlert.informativeText = "Vui lòng kiểm tra kết nối mạng và thử lại."
-                    errAlert.runModal()
+                    if !silentIfLatest {
+                        let errAlert = NSAlert()
+                        errAlert.messageText = "Không thể kiểm tra cập nhật"
+                        errAlert.informativeText = "Vui lòng kiểm tra kết nối mạng và thử lại."
+                        errAlert.runModal()
+                    }
                     return
                 }
                 let latestVer = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
                 if latestVer.compare(currentVer, options: .numeric) != .orderedDescending {
-                    let upToDate = NSAlert()
-                    upToDate.messageText = "Bạn đang dùng bản mới nhất (v\(currentVer))"
-                    upToDate.runModal()
+                    if !silentIfLatest {
+                        let upToDate = NSAlert()
+                        upToDate.messageText = "Bạn đang dùng bản mới nhất (v\(currentVer))"
+                        upToDate.runModal()
+                    }
                     return
                 }
                 let assets = json["assets"] as? [[String: Any]] ?? []
@@ -375,7 +410,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.performUpdate(from: zipUrlStr)
                 }
             }
-        }.resume()
+        }
     }
 
     private func performUpdate(from downloadUrl: String) {
