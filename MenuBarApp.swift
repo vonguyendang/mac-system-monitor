@@ -74,6 +74,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         helpItem.target = self
         menu.addItem(helpItem)
 
+        let updateItem = NSMenuItem(title: "Kiểm tra cập nhật", action: #selector(checkForUpdates), keyEquivalent: "u")
+        updateItem.target = self
+        menu.addItem(updateItem)
+
         loginItem = NSMenuItem(title: "Khởi động cùng macOS", action: #selector(toggleLoginItem), keyEquivalent: "l")
         loginItem.target = self
         menu.addItem(loginItem)
@@ -332,6 +336,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.alertStyle = .informational
         alert.addButton(withTitle: "Đóng")
         alert.runModal()
+    }
+
+    @objc private func checkForUpdates() {
+        guard let url = URL(string: "https://api.github.com/repos/vonguyendang/mac-system-monitor/releases/latest") else { return }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+
+        URLSession.shared.dataTask(with: req) { data, _, error in
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                let currentVer = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "1.0.1"
+                guard error == nil, let data = data,
+                      let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      let tag = json["tag_name"] as? String else {
+                    let errAlert = NSAlert()
+                    errAlert.messageText = "Không thể kiểm tra cập nhật"
+                    errAlert.informativeText = "Vui lòng kiểm tra kết nối mạng và thử lại."
+                    errAlert.runModal()
+                    return
+                }
+                let latestVer = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+                if latestVer.compare(currentVer, options: .numeric) != .orderedDescending {
+                    let upToDate = NSAlert()
+                    upToDate.messageText = "Bạn đang dùng bản mới nhất (v\(currentVer))"
+                    upToDate.runModal()
+                    return
+                }
+                let assets = json["assets"] as? [[String: Any]] ?? []
+                let zipUrlStr = assets.first(where: { ($0["name"] as? String) == "MacSystemMonitor.app.zip" })?["browser_download_url"] as? String
+
+                let prompt = NSAlert()
+                prompt.messageText = "Có bản cập nhật mới: \(tag)"
+                prompt.informativeText = "Phiên bản hiện tại: v\(currentVer)\nBạn có muốn tải và cập nhật ngay không?"
+                prompt.addButton(withTitle: "Cập nhật ngay")
+                prompt.addButton(withTitle: "Để sau")
+                if prompt.runModal() == .alertFirstButtonReturn, let zipUrlStr = zipUrlStr {
+                    self.performUpdate(from: zipUrlStr)
+                }
+            }
+        }.resume()
+    }
+
+    private func performUpdate(from downloadUrl: String) {
+        let appPath = Bundle.main.bundlePath
+        let cmd = """
+        curl -4 -fsSL "\(downloadUrl)" -o /tmp/MacSystemMonitorUpdate.zip && \
+        rm -rf /tmp/MacSystemMonitorUpdate && \
+        ditto -x -k /tmp/MacSystemMonitorUpdate.zip /tmp/MacSystemMonitorUpdate && \
+        rm -rf "\(appPath)" && \
+        cp -R /tmp/MacSystemMonitorUpdate/MacSystemMonitor.app "\(appPath)" && \
+        rm -rf /tmp/MacSystemMonitorUpdate /tmp/MacSystemMonitorUpdate.zip && \
+        open -n "\(appPath)"
+        """
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/bash")
+        task.arguments = ["-c", cmd]
+        try? task.run()
+        NSApplication.shared.terminate(nil)
     }
 
     @objc private func runNow() {
