@@ -49,11 +49,14 @@ Mở `.env` và điền các thông số:
 | `TELEGRAM_CHAT_ID` | ID nhóm hoặc chat cá nhân nhận thông báo | `-1001234567890` |
 | `TOPIC_ID_BATTERY` | ID Topic cho cảnh báo Pin (để trống nếu không dùng Forum Topic) | `12` |
 | `TOPIC_ID_SYSTEM` | ID Topic cho cảnh báo RAM / CPU / Tiến trình | `15` |
-| `BATTERY_LEVELS` | Các mốc % pin cảnh báo (cách nhau dấu phẩy) | `30,20,10` |
-| `RAM_LEVELS` | Các mốc % RAM cảnh báo | `80,90,95` |
-| `CPU_LEVELS` | Các mốc % CPU cảnh báo | `80,90,95` |
+| `BATTERY_LEVELS` | Các mốc % pin cảnh báo (cách nhau dấu phẩy; `≤10%` nhắc mỗi 5p) | `70,50,30,20,10` |
+| `RAM_LEVELS` | Các mốc % RAM cảnh báo (`≥95%` nhắc mỗi 5p) | `80,90,95` |
+| `CPU_LEVELS` | Các mốc % CPU cảnh báo (`≥95%` nhắc mỗi 5p) | `80,90,95` |
+| `SSD_THRESHOLD` | Ngưỡng % đầy SSD (`/System/Volumes/Data`) | `95` (hoặc `97`) |
+| `THERMAL_THRESHOLD` | Ngưỡng nhiệt độ CPU (`°C`, cần `brew install osx-cpu-temp`) | `85` |
+| `DAILY_REPORT_HOUR` | Giờ gửi báo cáo định kỳ (`HH` hoặc `HH:MM`, cách nhau dấu phẩy) | `07:30,14,21` |
 | `CHECK_INTERVAL` | Chu kỳ kiểm tra của LaunchAgent (giây) | `300` (5 phút) |
-| `ALERT_COOLDOWN` | Thời gian nghỉ giữa 2 lần cảnh báo cùng loại (giây) | `300` |
+| `ALERT_COOLDOWN` | Thời gian nghỉ giữa 2 lần cảnh báo khẩn cấp (giây) | `300` |
 | `WATCH_PROCESS` | Danh sách tiến trình cần giám sát (cách nhau dấu phẩy) | `ZaloBotMenu,telegram-bot-api` |
 
 ### Cách tìm & thêm tiến trình vào `WATCH_PROCESS`

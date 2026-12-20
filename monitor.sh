@@ -30,12 +30,32 @@ get_ssd_pct() {
     (df -h /System/Volumes/Data 2>/dev/null || df -h /) | awk 'NR==2 {print $5 " (" $4 " trống)"}'
 }
 
+get_cpu_temp_c() {
+    local bin=""
+    if command -v osx-cpu-temp >/dev/null 2>&1; then
+        bin="osx-cpu-temp"
+    elif [[ -x /usr/local/bin/osx-cpu-temp ]]; then
+        bin="/usr/local/bin/osx-cpu-temp"
+    elif [[ -x /opt/homebrew/bin/osx-cpu-temp ]]; then
+        bin="/opt/homebrew/bin/osx-cpu-temp"
+    fi
+    [[ -n "${bin}" ]] && "${bin}" 2>/dev/null | grep -Eo '[0-9]+(\.[0-9]+)?' | head -n1 || true
+}
+
 system_summary() {
-    local cpu ram ssd therm
+    local pmset_out pct power_state
+    pmset_out="$(pmset -g batt 2>/dev/null || true)"
+    pct="$(echo "${pmset_out}" | grep -Eo '[0-9]+%' | head -n1 || echo "?%")"
+    power_state="Đang dùng pin"
+    echo "${pmset_out}" | grep -q "AC Power" && power_state="Đang sạc"
+    echo "• <b>Pin:</b> ${pct} (${power_state})"
+
+    local cpu ram ssd therm temp_c
     cpu="$(get_cpu_pct)"
     ram="$(get_ram_pct)"
     ssd="$(get_ssd_pct)"
     local ssd_num="${ssd%%\%*}"
+    temp_c="$(get_cpu_temp_c)"
     therm="$(sysctl -n machdep.xcpm.cpu_thermal_level 2>/dev/null || true)"
 
     if (( cpu >= 80 )); then
@@ -56,7 +76,15 @@ system_summary() {
         echo "• <b>SSD:</b> ${ssd}"
     fi
 
-    if [[ -n "${therm}" ]]; then
+    if [[ -n "${temp_c}" ]]; then
+        local temp_int="${temp_c%.*}"
+        local temp_thresh="${THERMAL_THRESHOLD:-85}"
+        if (( temp_int >= temp_thresh )); then
+            echo "• 🌡️ <b>Nhiệt: ${temp_c}°C (NÓNG)</b>"
+        else
+            echo "• <b>Nhiệt:</b> ${temp_c}°C"
+        fi
+    elif [[ -n "${therm}" ]]; then
         if (( therm >= 80 )); then
             echo "• 🌡️ <b>Nhiệt: Nóng (${therm}/100)</b>"
         elif (( therm >= 50 )); then
@@ -64,6 +92,41 @@ system_summary() {
         else
             echo "• <b>Nhiệt:</b> Bình thường (${therm}/100)"
         fi
+    fi
+
+    local swap_used up_str
+    swap_used="$(sysctl -n vm.swapusage 2>/dev/null | awk -F'used = ' '{print $2}' | awk '{print $1}' || true)"
+    [[ -n "${swap_used}" ]] && echo "• <b>Swap:</b> ${swap_used}"
+
+    up_str="$(uptime | sed -E 's/.*up ([^,]+(, [0-9]+:[0-9]+)?), [0-9]+ user.*/\1/' | xargs || true)"
+    [[ -n "${up_str}" ]] && echo "• <b>Uptime:</b> ${up_str}"
+
+    local wifi_name
+    wifi_name="$(networksetup -getairportnetwork en0 2>/dev/null | sed -n 's/^Current Wi-Fi Network: //p' || true)"
+    if [[ -n "${wifi_name}" ]]; then
+        echo "• <b>Mạng:</b> Wi-Fi (${wifi_name})"
+    else
+        echo "• <b>Mạng:</b> LAN / Ethernet"
+    fi
+
+    local top_cpu
+    top_cpu="$(ps -Aceo pcpu,comm -r 2>/dev/null | awk 'NR==2 {printf "%s (%.0f%%)", $2, $1}' || true)"
+    [[ -n "${top_cpu}" ]] && echo "• <b>Top CPU:</b> <code>${top_cpu}</code>"
+
+    if [[ -n "${WATCH_PROCESS:-}" ]]; then
+        local proc_status=""
+        local IFS=','
+        local p
+        for p in ${WATCH_PROCESS}; do
+            p="${p// /}"
+            [[ -z "${p}" ]] && continue
+            if pgrep -f "${p}" >/dev/null 2>&1; then
+                proc_status+="${p}:🟢  "
+            else
+                proc_status+="${p}:🔴  "
+            fi
+        done
+        [[ -n "${proc_status}" ]] && echo "• <b>Tiến trình:</b> ${proc_status%  }"
     fi
 }
 
@@ -258,7 +321,8 @@ check_ssd() {
     ssd_avail="$((df -h /System/Volumes/Data 2>/dev/null || df -h /) | awk 'NR==2 {print $4}')"
     [[ -z "${ssd_pct}" ]] && return 0
 
-    if (( ssd_pct >= 95 )); then
+    local ssd_thresh="${SSD_THRESHOLD:-95}"
+    if (( ssd_pct >= ssd_thresh )); then
         if can_send_alert "ssd_critical" "${ALERT_COOLDOWN}"; then
             if send_telegram "💾 <b>CẢNH BÁO SSD ĐẦY</b> • <code>${HOSTNAME_STR}</code>
 • <b>Đã dùng:</b> ${ssd_pct}% (còn ${ssd_avail} trống)
@@ -276,6 +340,29 @@ $(system_summary)
 }
 
 check_thermal() {
+    local temp_c
+    temp_c="$(get_cpu_temp_c)"
+    local temp_thresh="${THERMAL_THRESHOLD:-85}"
+    if [[ -n "${temp_c}" ]]; then
+        local temp_int="${temp_c%.*}"
+        if (( temp_int >= temp_thresh )); then
+            if can_send_alert "thermal_high" "${ALERT_COOLDOWN}"; then
+                if send_telegram "🌡️ <b>CẢNH BÁO NHIỆT ĐỘ CAO</b> • <code>${HOSTNAME_STR}</code>
+• <b>Nhiệt độ CPU:</b> ${temp_c}°C (≥${temp_thresh}°C)
+$(system_summary)
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
+                    mark_alert_sent "thermal_high"
+                fi
+            fi
+        elif clear_alert_state "thermal_high"; then
+            send_telegram "✅ <b>NHIỆT ĐỘ ĐÃ ỔN ĐỊNH</b> • <code>${HOSTNAME_STR}</code>
+• <b>Nhiệt độ CPU:</b> ${temp_c}°C
+$(system_summary)
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}" || true
+        fi
+        return 0
+    fi
+
     local therm
     therm="$(sysctl -n machdep.xcpm.cpu_thermal_level 2>/dev/null || true)"
     [[ -z "${therm}" ]] && return 0
@@ -298,32 +385,81 @@ $(system_summary)
 }
 
 daily_heartbeat() {
-    local target_hour="${DAILY_REPORT_HOUR:-08}"
-    [[ -z "${target_hour}" ]] && return 0
+    local target_hours="${DAILY_REPORT_HOUR:-08}"
+    [[ -z "${target_hours}" ]] && return 0
 
-    local cur_hour today state_file
+    local cur_hour cur_min today
     cur_hour="$(date +%H)"
+    cur_min=$(( 10#$(date +%H) * 60 + 10#$(date +%M) ))
     today="$(date +%Y%m%d)"
-    state_file="${STATE_DIR}/daily_${today}.state"
 
-    if [[ "${cur_hour}" == "${target_hour}" && ! -f "${state_file}" ]]; then
-        local pmset_out pct power_state
-        pmset_out="$(pmset -g batt)"
-        pct="$(echo "${pmset_out}" | grep -Eo '[0-9]+%' | head -n1 || echo "?%")"
-        power_state="Đang dùng pin"
-        echo "${pmset_out}" | grep -q "AC Power" && power_state="Đang sạc"
+    local IFS=','
+    local entry
+    for entry in ${target_hours}; do
+        entry="${entry// /}"
+        [[ -z "${entry}" ]] && continue
 
-        if send_telegram "☀️ <b>BÁO CÁO HÀNG NGÀY</b> • <code>${HOSTNAME_STR}</code>
+        local matched=1 state_key="" label_time=""
+        if [[ "${entry}" == *:* ]]; then
+            local hh="${entry%%:*}" mm="${entry#*:}"
+            (( ${#hh} == 1 )) && hh="0${hh}"
+            (( ${#mm} == 1 )) && mm="0${mm}"
+            local target_min=$(( 10#${hh} * 60 + 10#${mm} ))
+            if (( cur_min >= target_min && cur_min < target_min + 10 )); then
+                matched=0
+                state_key="${hh}${mm}"
+                label_time="${hh}:${mm}"
+            fi
+        else
+            local h="${entry}"
+            (( ${#h} == 1 )) && h="0${h}"
+            if [[ "${cur_hour}" == "${h}" ]]; then
+                matched=0
+                state_key="${h}00"
+                label_time="${h}:00"
+            fi
+        fi
+
+        local state_file="${STATE_DIR}/daily_${today}_${state_key}.state"
+        if (( matched == 0 )) && [[ ! -f "${state_file}" ]]; then
+            local pmset_out pct power_state
+            pmset_out="$(pmset -g batt)"
+            pct="$(echo "${pmset_out}" | grep -Eo '[0-9]+%' | head -n1 || echo "?%")"
+            power_state="Đang dùng pin"
+            echo "${pmset_out}" | grep -q "AC Power" && power_state="Đang sạc"
+
+            if send_telegram "☀️ <b>BÁO CÁO ĐỊNH KỲ (${label_time})</b> • <code>${HOSTNAME_STR}</code>
 • <b>Pin:</b> ${pct} (${power_state})
 $(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
-            rm -f "${STATE_DIR}"/daily_*.state
-            touch "${state_file}"
+                find "${STATE_DIR}" -name "daily_*.state" ! -name "daily_${today}_*.state" -delete 2>/dev/null || true
+                touch "${state_file}"
+            fi
+        fi
+    done
+}
+
+check_network() {
+    local offline_file="${STATE_DIR}/offline_since.state"
+    if ! ping -c 1 -W 2 1.1.1.1 >/dev/null 2>&1; then
+        [[ ! -f "${offline_file}" ]] && date '+%H:%M %d/%m/%Y' > "${offline_file}"
+        return 0
+    fi
+
+    if [[ -f "${offline_file}" ]]; then
+        local since
+        since="$(cat "${offline_file}" 2>/dev/null || echo "không rõ")"
+        if send_telegram "🌐 <b>ĐÃ CÓ MẠNG LẠI</b> • <code>${HOSTNAME_STR}</code>
+• <b>Mất kết nối từ:</b> ${since}
+$(system_summary)
+• <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
+            rm -f "${offline_file}"
         fi
     fi
 }
 
 main() {
+    check_network
     check_battery
     check_ram
     check_cpu

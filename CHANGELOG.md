@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.1] - 2026-12-20
+
+### Added
+- **Chỉ số đầy đủ trong mọi thông báo:** Bổ sung Pin, Swap, Uptime, Mạng/Wi-Fi, Top CPU và Trạng thái tiến trình (`🟢`/`🔴`) vào `system_summary()`.
+- **Nhiệt độ CPU thực (`°C`):** Hỗ trợ đọc nhiệt độ `°C` qua `osx-cpu-temp` (fallback về thang `0–100` nếu chưa cài).
+- **Cảnh báo mất mạng:** Tự động ghi nhận thời điểm mất kết nối và gửi thông báo `🌐 ĐÃ CÓ MẠNG LẠI` khi có mạng trở lại.
+- **Mở rộng form cấu hình & Help:** Cho phép chỉnh trực tiếp `SSD_THRESHOLD`, `THERMAL_THRESHOLD` và nhiều khung giờ báo cáo (`HH` hoặc `HH:MM`, vd `07:30,14,21`) ngay trên Menu Bar.
+
 ## [1.0.0] - 2026-12-19
 
 ### Added

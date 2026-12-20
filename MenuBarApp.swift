@@ -234,22 +234,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = "Cấu hình Mac System Monitor"
         alert.informativeText = "Nhập thông tin Telegram & ngưỡng cảnh báo:"
 
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 180))
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 264))
         let fields: [(String, String, String)] = [
             ("TELEGRAM_BOT_TOKEN", "Bot Token:", current["TELEGRAM_BOT_TOKEN"] ?? ""),
             ("TOPIC_LINKS", "Topic Links:", current["TOPIC_LINKS"] ?? ""),
             ("WATCH_PROCESS", "Tiến trình:", current["WATCH_PROCESS"] ?? ""),
             ("BATTERY_LEVELS", "Mốc Pin (%):", current["BATTERY_LEVELS"] ?? "30,20,10"),
             ("RAM_LEVELS", "Mốc RAM (%):", current["RAM_LEVELS"] ?? "80,90,95"),
-            ("CPU_LEVELS", "Mốc CPU (%):", current["CPU_LEVELS"] ?? "80,90,95")
+            ("CPU_LEVELS", "Mốc CPU (%):", current["CPU_LEVELS"] ?? "80,90,95"),
+            ("SSD_THRESHOLD", "Ngưỡng SSD (%):", current["SSD_THRESHOLD"] ?? "95"),
+            ("THERMAL_THRESHOLD", "Ngưỡng Nhiệt (°C):", current["THERMAL_THRESHOLD"] ?? "85"),
+            ("DAILY_REPORT_HOUR", "Giờ báo cáo (0-23):", current["DAILY_REPORT_HOUR"] ?? "08")
         ]
         var inputs: [String: NSTextField] = [:]
         for (idx, (key, title, val)) in fields.enumerated() {
-            let y = 150 - idx * 28
+            let y = 234 - idx * 28
             let lbl = NSTextField(labelWithString: title)
-            lbl.frame = NSRect(x: 0, y: y, width: 100, height: 22)
+            lbl.frame = NSRect(x: 0, y: y, width: 120, height: 22)
             let tf = NSTextField(string: val)
-            tf.frame = NSRect(x: 105, y: y, width: 275, height: 22)
+            tf.frame = NSRect(x: 125, y: y, width: 255, height: 22)
             view.addSubview(lbl)
             view.addSubview(tf)
             inputs[key] = tf
@@ -259,13 +262,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Hủy")
 
         if alert.runModal() == .alertFirstButtonReturn {
-            var lines = [
+            let lines = [
                 "TELEGRAM_BOT_TOKEN=\"\(inputs["TELEGRAM_BOT_TOKEN"]?.stringValue ?? "")\"",
                 "TOPIC_LINKS=\"\(inputs["TOPIC_LINKS"]?.stringValue ?? "")\"",
                 "WATCH_PROCESS=\"\(inputs["WATCH_PROCESS"]?.stringValue ?? "")\"",
                 "BATTERY_LEVELS=\"\(inputs["BATTERY_LEVELS"]?.stringValue ?? "30,20,10")\"",
                 "RAM_LEVELS=\"\(inputs["RAM_LEVELS"]?.stringValue ?? "80,90,95")\"",
                 "CPU_LEVELS=\"\(inputs["CPU_LEVELS"]?.stringValue ?? "80,90,95")\"",
+                "SSD_THRESHOLD=\(inputs["SSD_THRESHOLD"]?.stringValue ?? "95")",
+                "THERMAL_THRESHOLD=\(inputs["THERMAL_THRESHOLD"]?.stringValue ?? "85")",
+                "DAILY_REPORT_HOUR=\"\(inputs["DAILY_REPORT_HOUR"]?.stringValue ?? "08")\"",
                 "CHECK_INTERVAL=\(currentInterval())",
                 "ALERT_COOLDOWN=300"
             ]
@@ -303,13 +309,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.messageText = "Hướng dẫn Mac System Monitor"
         alert.informativeText = """
-        1. Cấu hình (.env):
-        • TELEGRAM_BOT_TOKEN: Token bot từ @BotFather
-        • TOPIC_LINKS: Dán link Topic Telegram (cách nhau dấu phẩy)
-        • BATTERY_LEVELS / RAM_LEVELS / CPU_LEVELS: Các mốc % cảnh báo (vd: 30,20,10)
-        • WATCH_PROCESS: Tên tiến trình cần theo dõi (vd: ZaloBotMenu,telegram-bot-api)
+        1. Cấu hình (Mở cấu hình (.env)):
+        • Bot Token: Token từ @BotFather (vd: 123456:ABC...)
+        • Topic Links: Link Topic Telegram, cách nhau dấu phẩy
+          (vd: https://t.me/c/1922137058/43952,https://t.me/c/3968219458/1)
+        • Tiến trình: Tên tiến trình cần theo dõi, cách nhau dấu phẩy
+          (vd: ZaloBotMenu,telegram-bot-api)
+        • Mốc Pin (%): Các mốc báo khi xả pin (vd: 70,50,30,20,10; ≤10% nhắc mỗi 5p)
+        • Mốc RAM / CPU (%): Các mốc báo khi vượt (vd: 80,90,95; ≥95% nhắc mỗi 5p)
+        • Ngưỡng SSD (%): Cảnh báo đầy SSD (vd: 95 hoặc 97)
+        • Ngưỡng Nhiệt (°C): Cảnh báo quá nhiệt (vd: 85)
+        • Giờ báo cáo (0-23): Hỗ trợ giờ hoặc giờ:phút, cách nhau dấu phẩy
+          (vd: 07:30,14,21 — để trống nếu muốn tắt)
 
-        2. Cách tìm tên tiến trình (WATCH_PROCESS):
+        2. Cách tìm tên tiến trình:
         • Mở Terminal chạy: ps aux | grep -i <tên> | grep -v grep
         • Hoặc xem cột Process Name trong Activity Monitor.
 
