@@ -102,9 +102,11 @@ system_summary() {
     [[ -n "${up_str}" ]] && echo "• <b>Uptime:</b> ${up_str}"
 
     local wifi_name
-    wifi_name="$(networksetup -getairportnetwork en0 2>/dev/null | sed -n 's/^Current Wi-Fi Network: //p' || true)"
-    if [[ -n "${wifi_name}" ]]; then
+    wifi_name="$(ipconfig getsummary en0 2>/dev/null | awk -F' SSID : ' '/ SSID : / {print $2}' || true)"
+    if [[ -n "${wifi_name}" && "${wifi_name}" != "<redacted>" ]]; then
         echo "• <b>Mạng:</b> Wi-Fi (${wifi_name})"
+    elif [[ "${wifi_name}" == "<redacted>" ]]; then
+        echo "• <b>Mạng:</b> Wi-Fi (đã kết nối)"
     else
         echo "• <b>Mạng:</b> LAN / Ethernet"
     fi
@@ -429,7 +431,6 @@ daily_heartbeat() {
             echo "${pmset_out}" | grep -q "AC Power" && power_state="Đang sạc"
 
             if send_telegram "☀️ <b>BÁO CÁO ĐỊNH KỲ (${label_time})</b> • <code>${HOSTNAME_STR}</code>
-• <b>Pin:</b> ${pct} (${power_state})
 $(system_summary)
 • <b>Thời gian:</b> $(date '+%H:%M %d/%m/%Y')" "${TOPIC_ID_SYSTEM:-}"; then
                 find "${STATE_DIR}" -name "daily_*.state" ! -name "daily_${today}_*.state" -delete 2>/dev/null || true
